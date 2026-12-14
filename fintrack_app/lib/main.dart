@@ -13,14 +13,13 @@ void main() async {
   // Memastikan binding Flutter engine telah terinisialisasi sebelum operasi asinkron
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Menyiapkan data locale Indonesia sebelum DateFormat dipakai di UI transaksi.
-  await initializeDateFormatting('id_ID');
-
   // Inisialisasi basis data SQLite FFI jika berjalan di platform Desktop (Windows / Linux)
   if (Platform.isWindows || Platform.isLinux) {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
   }
+
+  await initializeDateFormatting('id_ID');
 
   // Membaca preferensi mode tema pengguna dari SharedPreferences secara asinkron
   final bool initialDarkMode = await PreferenceService.isDarkMode();

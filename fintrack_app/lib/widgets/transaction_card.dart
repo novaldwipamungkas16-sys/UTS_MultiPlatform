@@ -4,12 +4,13 @@
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+
 import '../models/transaction_model.dart';
 
 class TransactionCard extends StatelessWidget {
-  final TransactionModel transaction;   // Objek transaksi yang akan ditampilkan
-  final VoidCallback onTap;             // Aksi ketika kartu ditekan (buka form edit)
-  final VoidCallback onDelete;          // Aksi konfirmasi hapus transaksi
+  final TransactionModel transaction; // Objek transaksi yang akan ditampilkan
+  final VoidCallback onTap; // Aksi ketika kartu ditekan (buka form edit)
+  final VoidCallback onDelete; // Aksi konfirmasi hapus transaksi
 
   const TransactionCard({
     super.key,
@@ -68,7 +69,9 @@ class TransactionCard extends StatelessWidget {
     final isDark = theme.brightness == Brightness.dark;
 
     // Warna aksen: hijau untuk pemasukan, merah untuk pengeluaran
-    final Color badgeColor = isIncome ? const Color(0xFF10B981) : const Color(0xFFEF4444);
+    final Color badgeColor = isIncome
+        ? const Color(0xFF10B981)
+        : const Color(0xFFEF4444);
 
     return Dismissible(
       key: Key('transaction_${transaction.id}'),
@@ -103,14 +106,18 @@ class TransactionCard extends StatelessWidget {
           context: context,
           builder: (ctx) => AlertDialog(
             title: const Text('Hapus Transaksi?'),
-            content: Text('Apakah Anda yakin ingin menghapus catatan "${transaction.title}"?'),
+            content: Text(
+              'Apakah Anda yakin ingin menghapus catatan "${transaction.title}"?',
+            ),
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(ctx).pop(false),
                 child: const Text('Batal'),
               ),
               FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.redAccent,
+                ),
                 onPressed: () => Navigator.of(ctx).pop(true),
                 child: const Text('Hapus'),
               ),
@@ -172,16 +179,23 @@ class TransactionCard extends StatelessWidget {
                       Row(
                         children: [
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
                             decoration: BoxDecoration(
-                              color: isDark ? Colors.grey.shade800 : Colors.grey.shade100,
+                              color: isDark
+                                  ? Colors.grey.shade800
+                                  : Colors.grey.shade100,
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Text(
                               transaction.category,
                               style: TextStyle(
                                 fontSize: 11,
-                                color: isDark ? Colors.grey.shade300 : Colors.grey.shade700,
+                                color: isDark
+                                    ? Colors.grey.shade300
+                                    : Colors.grey.shade700,
                                 fontWeight: FontWeight.w500,
                               ),
                             ),
@@ -199,6 +213,11 @@ class TransactionCard extends StatelessWidget {
                           ),
                         ],
                       ),
+                      if (transaction.receiptName != null)
+                        Text(
+                          'Ada bukti transaksi',
+                          style: theme.textTheme.labelSmall,
+                        ),
                       if (transaction.note.isNotEmpty) ...[
                         const SizedBox(height: 4),
                         Text(
