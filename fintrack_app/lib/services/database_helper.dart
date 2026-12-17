@@ -2,57 +2,44 @@
 // Pengelolaan Basis Data Lokal Menggunakan SQLite (Teknik Data Persistence 1)
 // Menerapkan konsep Asynchronous Programming (Future, async, await) untuk semua operasi I/O database.
 
-import 'package:sqflite/sqflite.dart';
-
-import 'receipt_store.dart';
-
-import 'package:path/path.dart'; // Utilitas manipulasi path direktori berkas
-
-import '../models/transaction_model.dart'; // Model data transaksi keuangan
+import 'dart:io';                                      // Untuk mengecek platform OS aplikasi
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';  // Dukungan SQLite untuk Desktop (Windows/Linux) dan mobile
+import 'package:path/path.dart';                      // Utilitas manipulasi path direktori berkas
+import '../models/transaction_model.dart';           // Model data transaksi keuangan
 
 class DatabaseHelper {
   // Singleton pattern: memastikan hanya ada satu instance DatabaseHelper yang aktif
-  static final DatabaseHelper instance = DatabaseHelper();
-  final String? pathOverride;
-  final DatabaseFactory? factoryOverride;
-  final ReceiptStore? receipts;
-  Future<Database>? _opening;
+  static final DatabaseHelper instance = DatabaseHelper._init();
+  static Database? _database;
 
-  DatabaseHelper({this.pathOverride, this.factoryOverride, this.receipts});
-
-  ReceiptStore get _receipts => receipts ?? ReceiptStore.instance;
+  // Private constructor
+  DatabaseHelper._init();
 
   // Getter asinkron untuk mengambil instance database SQLite
   // Mengembalikan objek Database di dalam Future untuk mencegah UI thread terblokir
   Future<Database> get database async {
-    // Semua pemanggil awal berbagi operasi buka yang sama.
-    try {
-      return await (_opening ??= _initDB());
-    } catch (_) {
-      _opening = null;
-      rethrow;
-    }
+    if (_database != null) return _database!;          // Jika sudah terbuka, kembalikan instance yang ada
+    _database = await _initDB('fintrack.db');          // Jika belum, inisialisasi file database fintrack.db
+    return _database!;
   }
 
   // Fungsi inisialisasi basis data secara asinkron
-  Future<Database> _initDB() async {
-    final factory = factoryOverride ?? databaseFactory;
-    final path =
-        pathOverride ?? join(await factory.getDatabasesPath(), 'fintrack.db');
-    return factory.openDatabase(
+  Future<Database> _initDB(String filePath) async {
+    // Apabila berjalan di Windows atau Linux Desktop, aktifkan backend FFI
+    if (Platform.isWindows || Platform.isLinux) {
+      sqfliteFfiInit();                               // Inisialisasi library C sqlite ffi
+      databaseFactory = databaseFactoryFfi;            // Atur databaseFactory global ke engine FFI
+    }
+
+    // Mendapatkan direktori penyimpanan basis data lokal perangkat secara asinkron
+    final dbPath = await getDatabasesPath();
+    final path = join(dbPath, filePath);               // Menggabungkan path direktori dengan nama berkas
+
+    // Membuka database dengan konfigurasi versi dan skema tabel awal
+    return await openDatabase(
       path,
-      options: OpenDatabaseOptions(
-        version: 2,
-        onCreate: _createDB,
-        onUpgrade: (db, oldVersion, newVersion) async {
-          // Kolom opsional: baris versi UTS tetap utuh dan bernilai null.
-          if (oldVersion < 2) {
-            await db.execute(
-              'ALTER TABLE transactions ADD COLUMN receipt_name TEXT',
-            );
-          }
-        },
-      ),
+      version: 1,                                      // Versi skema basis data
+      onCreate: _createDB,                             // Callback pembuat tabel saat DB pertama kali dibuat
     );
   }
 
@@ -73,8 +60,7 @@ class DatabaseHelper {
         type $textType,
         category $textType,
         date $textType,
-        note $textNullable,
-        receipt_name $textNullable
+        note $textNullable
       )
     ''');
   }
@@ -82,24 +68,23 @@ class DatabaseHelper {
   // CREATE: Menyimpan transaksi baru ke basis data SQLite
   // Mengembalikan ID transaksi yang baru di-generate
   Future<int> insertTransaction(TransactionModel transaction) async {
-    final db = await database; // Tunggu koneksi database terbuka (asinkron)
+    final db = await database;                         // Tunggu koneksi database terbuka (asinkron)
     final id = await db.insert(
-      'transactions', // Nama tabel target
-      transaction.toMap(), // Data dalam format Map
-      conflictAlgorithm:
-          ConflictAlgorithm.replace, // Ganti jika terjadi konflik kunci
+      'transactions',                                  // Nama tabel target
+      transaction.toMap(),                             // Data dalam format Map
+      conflictAlgorithm: ConflictAlgorithm.replace,    // Ganti jika terjadi konflik kunci
     );
-    return id; // Kembalikan primary key baru
+    return id;                                         // Kembalikan primary key baru
   }
 
   // READ: Mengambil seluruh data transaksi dengan fleksibilitas filter dan pencarian
   Future<List<TransactionModel>> getAllTransactions({
-    String? filterType, // Filter 'income', 'expense', atau null untuk semua
-    String? searchKeyword, // Kata kunci pencarian judul atau kategori
+    String? filterType,                                // Filter 'income', 'expense', atau null untuk semua
+    String? searchKeyword,                             // Kata kunci pencarian judul atau kategori
   }) async {
-    final db = await database; // Tunggu akses database selesai
-    String? whereClause; // Klausul WHERE SQL
-    List<dynamic> whereArgs = []; // Parameter proteksi dari SQL Injection
+    final db = await database;                         // Tunggu akses database selesai
+    String? whereClause;                               // Klausul WHERE SQL
+    List<dynamic> whereArgs = [];                      // Parameter proteksi dari SQL Injection
 
     List<String> conditions = [];
 
@@ -125,7 +110,7 @@ class DatabaseHelper {
       'transactions',
       where: whereClause,
       whereArgs: whereArgs.isNotEmpty ? whereArgs : null,
-      orderBy: 'date DESC, id DESC', // Urutkan dari data paling baru
+      orderBy: 'date DESC, id DESC',                  // Urutkan dari data paling baru
     );
 
     // Konversi hasil List<Map> menjadi List<TransactionModel>
@@ -145,12 +130,9 @@ class DatabaseHelper {
       "SELECT SUM(amount) as total FROM transactions WHERE type = 'expense'",
     );
 
-    final double totalIncome =
-        (incomeResult.first['total'] as num?)?.toDouble() ?? 0.0;
-    final double totalExpense =
-        (expenseResult.first['total'] as num?)?.toDouble() ?? 0.0;
-    final double netBalance =
-        totalIncome - totalExpense; // Saldo bersih = pemasukan - pengeluaran
+    final double totalIncome = (incomeResult.first['total'] as num?)?.toDouble() ?? 0.0;
+    final double totalExpense = (expenseResult.first['total'] as num?)?.toDouble() ?? 0.0;
+    final double netBalance = totalIncome - totalExpense; // Saldo bersih = pemasukan - pengeluaran
 
     return {
       'income': totalIncome,
@@ -159,33 +141,16 @@ class DatabaseHelper {
     };
   }
 
-  // Batas akhir eksklusif: transaksi tepat di awal bulan berikutnya tidak ikut.
-  Future<double> getMonthlyExpense(DateTime month) async {
-    final db = await database;
-    final start = DateTime(month.year, month.month).toIso8601String();
-    final end = DateTime(month.year, month.month + 1).toIso8601String();
-    final result = await db.rawQuery(
-      "SELECT SUM(amount) AS total FROM transactions WHERE type = 'expense' AND date >= ? AND date < ?",
-      [start, end],
-    );
-    return (result.single['total'] as num?)?.toDouble() ?? 0.0;
-  }
-
   // READ: Menghitung pengeluaran per kategori untuk visualisasi statistik
-  Future<Map<String, double>> getCategoryBreakdown({
-    String type = 'expense',
-  }) async {
+  Future<Map<String, double>> getCategoryBreakdown({String type = 'expense'}) async {
     final db = await database;
-    final result = await db.rawQuery(
-      '''
+    final result = await db.rawQuery('''
       SELECT category, SUM(amount) as total 
       FROM transactions 
       WHERE type = ? 
       GROUP BY category 
       ORDER BY total DESC
-    ''',
-      [type],
-    );
+    ''', [type]);
 
     Map<String, double> breakdown = {};
     for (var row in result) {
@@ -199,68 +164,33 @@ class DatabaseHelper {
   // UPDATE: Memperbarui data transaksi yang sudah tersimpan
   Future<int> updateTransaction(TransactionModel transaction) async {
     final db = await database;
-    final id = transaction.id;
-    if (id == null) return 0;
-    String? oldReceipt;
-    final count = await db.transaction((txn) async {
-      oldReceipt = await _receiptFor(txn, id);
-      return txn.update(
-        'transactions',
-        transaction.toMap(),
-        where: 'id = ?',
-        whereArgs: [id],
-      );
-    });
-    // Jangan buang foto lama sebelum perubahan DB berhasil.
-    if (count > 0 && oldReceipt != transaction.receiptName) {
-      await _receipts.remove(oldReceipt);
-    }
-    return count;
+    return await db.update(
+      'transactions',
+      transaction.toMap(),                             // Data baru hasil modifikasi
+      where: 'id = ?',                                 // Kondisi berdasarkan ID transaksi
+      whereArgs: [transaction.id],                     // Argumen ID aman dari SQL injection
+    );
   }
 
   // DELETE: Menghapus satu transaksi dari database berdasarkan primary key ID
   Future<int> deleteTransaction(int id) async {
     final db = await database;
-    String? oldReceipt;
-    final count = await db.transaction((txn) async {
-      oldReceipt = await _receiptFor(txn, id);
-      return txn.delete('transactions', where: 'id = ?', whereArgs: [id]);
-    });
-    if (count > 0) await _receipts.remove(oldReceipt);
-    return count;
+    return await db.delete(
+      'transactions',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
   }
 
   // DELETE: Menghapus seluruh data transaksi (Fitur Reset Database)
   Future<int> clearAllTransactions() async {
     final db = await database;
-    List<Map<String, Object?>> rows = [];
-    final count = await db.transaction((txn) async {
-      rows = await txn.query(
-        'transactions',
-        columns: ['receipt_name'],
-        where: 'receipt_name IS NOT NULL',
-      );
-      return txn.delete('transactions');
-    });
-    for (final row in rows) {
-      await _receipts.remove(row['receipt_name'] as String?);
-    }
-    return count;
+    return await db.delete('transactions');
   }
 
-  Future<String?> _receiptFor(DatabaseExecutor db, int id) async {
-    final rows = await db.query(
-      'transactions',
-      columns: ['receipt_name'],
-      where: 'id = ?',
-      whereArgs: [id],
-    );
-    return rows.isEmpty ? null : rows.first['receipt_name'] as String?;
-  }
-
+  // Menutup koneksi database secara asinkron saat aplikasi dihentikan
   Future<void> close() async {
-    final db = await _opening;
-    _opening = null;
-    await db?.close();
+    final db = await database;
+    await db.close();
   }
 }
