@@ -159,6 +159,18 @@ class DatabaseHelper {
     };
   }
 
+  // Batas akhir eksklusif: transaksi tepat di awal bulan berikutnya tidak ikut.
+  Future<double> getMonthlyExpense(DateTime month) async {
+    final db = await database;
+    final start = DateTime(month.year, month.month).toIso8601String();
+    final end = DateTime(month.year, month.month + 1).toIso8601String();
+    final result = await db.rawQuery(
+      "SELECT SUM(amount) AS total FROM transactions WHERE type = 'expense' AND date >= ? AND date < ?",
+      [start, end],
+    );
+    return (result.single['total'] as num?)?.toDouble() ?? 0.0;
+  }
+
   // READ: Menghitung pengeluaran per kategori untuk visualisasi statistik
   Future<Map<String, double>> getCategoryBreakdown({
     String type = 'expense',

@@ -3,11 +3,15 @@
 // Mengatur inisialisasi awal, tema persisten (SharedPreferences), dan konfigurasi aplikasi.
 
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'screens/home_screen.dart';
+
+import 'screens/ledger_screen.dart';
 import 'services/preference_service.dart';
+import 'theme/fintrack_theme.dart';
+import 'widgets/fintrack_brand_mark.dart';
 
 void main() async {
   // Memastikan binding Flutter engine telah terinisialisasi sebelum operasi asinkron
@@ -59,63 +63,17 @@ class _FinTrackAppState extends State<FinTrackApp> {
       title: 'FinTrack - Catatan Keuangan',
       debugShowCheckedModeBanner: false,
 
-      // Konfigurasi Tema Terang (Light Mode)
-      theme: ThemeData(
-        useMaterial3: true,
-        brightness: Brightness.light,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF2563EB),
-          brightness: Brightness.light,
-        ),
-        scaffoldBackgroundColor: const Color(0xFFF8FAFC),
-        appBarTheme: const AppBarTheme(
-          elevation: 0,
-          backgroundColor: Colors.transparent,
-          surfaceTintColor: Colors.transparent,
-          titleTextStyle: TextStyle(
-            color: Color(0xFF0F172A),
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-          ),
-          iconTheme: IconThemeData(color: Color(0xFF0F172A)),
-        ),
-        cardTheme: const CardThemeData(
-          color: Colors.white,
-          elevation: 0,
-        ),
-      ),
-
-      // Konfigurasi Tema Gelap (Dark Mode)
-      darkTheme: ThemeData(
-        useMaterial3: true,
-        brightness: Brightness.dark,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF3B82F6),
-          brightness: Brightness.dark,
-        ),
-        scaffoldBackgroundColor: const Color(0xFF0B132B),
-        appBarTheme: const AppBarTheme(
-          elevation: 0,
-          backgroundColor: Colors.transparent,
-          surfaceTintColor: Colors.transparent,
-          titleTextStyle: TextStyle(
-            color: Colors.white,
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-          ),
-          iconTheme: IconThemeData(color: Colors.white),
-        ),
-        cardTheme: const CardThemeData(
-          color: Color(0xFF1C2541),
-          elevation: 0,
-        ),
-      ),
+      theme: FinTrackTheme.light,
+      darkTheme: FinTrackTheme.dark,
 
       // Mengikuti state _isDarkMode yang disimpan di SharedPreferences
       themeMode: _isDarkMode ? ThemeMode.dark : ThemeMode.light,
 
       // Halaman beranda utama
-      home: HomeScreen(onThemeChanged: _toggleTheme),
+      home: LedgerScreen(
+        onThemeChanged: _toggleTheme,
+        brand: const FinTrackBrandMark(size: 36),
+      ),
     );
   }
 }
